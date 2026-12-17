@@ -1,5 +1,5 @@
-const C='emf-v1';
-const A=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png','apple-touch-icon.png'];
+const C='emf-v4';
+const A=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png','apple-touch-icon.png','exceljs.min.js','cards/bibit.webp','cards/gopay.webp','cards/dana.webp','cards/spaylater.webp','cards/panin.webp','cards/bca.webp','cards/bni.webp','cards/bri.webp','cards/bsi.webp','cards/btn.webp','cards/cimb.webp','cards/mandiri.webp','cards/ocbc.webp','config.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(A)));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))));self.clients.claim()});
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;e.respondWith(fetch(e.request).then(r=>{const cp=r.clone();caches.open(C).then(c=>c.put(e.request,cp));return r}).catch(()=>caches.match(e.request).then(m=>m||caches.match('./'))))});

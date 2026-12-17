@@ -1,6 +1,6 @@
 {
- "name": "Eisaint Money Fund",
- "short_name": "Eisaint",
+ "name": "Money Fund",
+ "short_name": "Money Fund",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
