@@ -249,6 +249,7 @@ Object.assign(EN,{'Impor dari Excel':'Import from Excel','Unduh template':'Downl
 Object.assign(EN,{"Akun & sinkronisasi": "Account & sync", "Preferensi": "Preferences", "Laporan & data": "Reports & data", "Akun & saldo": "Accounts & balances", "Keamanan": "Security", "Kembali": "Back", "Kunci periode": "Period lock", "Kunci otomatis periode lama setelah tanggal tertentu tiap bulan. Untuk mengubah periode yang terkunci, kamu perlu PIN.": "Automatically locks older periods after a set day each month. You need your PIN to change locked periods.", "Kunci setelah tanggal": "Lock after day", "PIN (4-8 angka)": "PIN (4-8 digits)", "Ulangi PIN": "Repeat PIN", "Aktifkan kunci": "Turn on lock", "Buka sementara": "Unlock temporarily", "Kunci sekarang": "Lock now", "Ganti PIN": "Change PIN", "Matikan kunci": "Turn off lock", "Batal": "Cancel", "Selisih saldo otomatis jadi realized gain/loss": "Balance changes post to realized gain/loss automatically"});
 Object.assign(EN,{"Pecah jadi beberapa bagian": "Split into several parts", "Piutang & aset lain": "Receivables & other assets", "Rincian pecahan": "Split details", "Isi minimal 2 bagian": "Fill in at least 2 parts", "Rincian harus sama dengan nominal total": "Parts must add up to the total amount", "Kategori": "Category"});
 Object.assign(EN,{"Ubah": "Edit", "Batalkan impor terakhir": "Undo last import"});
+Object.assign(EN,{"Pilih beberapa": "Select multiple", "Semua": "All", "Hapus terpilih": "Delete selected", "Urungkan": "Undo", "Pilih": "Select"});
 const MEN=['January','February','March','April','May','June','July','August','September','October','November','December'];
 function tr(s){if(typeof s!=='string')return s;const k=s.trim();if(!k)return s;if(EN[k])return s.replace(k,EN[k]);let m;
  if(m=k.match(/^Jumlah (.+)$/))return 'Total '+tr(m[1]);if(m=k.match(/^Dicatat (.+)$/))return 'Updated '+m[1];
@@ -403,13 +404,27 @@ function add(){const pay=COA.filter(a=>a.pay),bs=COA.filter(a=>a.grp==='Aset'||a
   const t={id:Date.now(),date,amt,note:$('#f-note').value.trim(),type};
   if(type==='out'){t.dr=a;t.cr=b}else if(type==='in'){t.dr=b;t.cr=a}else{t.dr=b;t.cr=a}
   if(!(await guard(date)))return;S.tx.push(t);save();toast('Transaksi disimpan');add()}}
+let selMode=false,sel=new Set(),lastDel=null;
+const txKey=t=>t.sid?'s'+t.sid:'t'+t.id;
 function list(){const m=$('#mon').value,seen=new Set(),l=S.tx.filter(t=>t.date.startsWith(m)).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id).filter(t=>{if(!t.sid)return true;if(seen.has(t.sid))return false;seen.add(t.sid);return true});
- $('#v-list').innerHTML=`<h2>Riwayat</h2><div class="card">${l.length?l.map(t=>{
+ const lf=(t,inner)=>selMode?`<span style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-sel="${txKey(t)}" ${sel.has(txKey(t))?'checked':''} aria-label="Pilih" style="width:auto"><span>${inner}</span></span>`:`<span>${inner}</span>`;
+ const rt=(amt,btns)=>`<span style="display:flex;align-items:center">${amt}${selMode?'':btns}</span>`;
+ const row=t=>{const dt=t.date.split('-').reverse().join('/');
   if(t.sid){const g=S.tx.filter(x=>x.sid===t.sid),nm=x=>esc(acc(x.dr).name.replace('Expense - ','')),tot=g.reduce((s,x)=>s+x.amt,0);
-   return `<div class="li"><span>${g.map(nm).join(' + ')}<small>${t.date.split('-').reverse().join('/')} · ${esc(acc(t.cr).name)}${t.note?' · '+esc(t.note):''}</small><small>${g.map(x=>nm(x)+' '+rp(x.amt)).join(' · ')}</small></span><span style="display:flex;align-items:center"><b class="num out">-${rp(tot)}</b><button class="x" data-del="${t.id}" data-sid="${t.sid}" aria-label="Hapus">×</button></span></div>`}
-  const d=acc(t.dr),c=acc(t.cr),k=t.type==='in'?'in':t.type==='out'?'out':'';
-  const ttl=t.type==='out'?d.name.replace('Expense - ',''):t.type==='in'?c.name.replace('Income - ',''):'Transfer';
-  return `<div class="li"><span>${esc(ttl)}<small>${t.date.split('-').reverse().join('/')} · ${t.type==='tf'?esc(c.name)+' → '+esc(d.name):esc((t.type==='out'?c:d).name)}${t.note?' · '+esc(t.note):''}</small></span><span style="display:flex;align-items:center"><b class="num ${k}">${t.type==='out'?'-':t.type==='in'?'+':''}${rp(t.amt)}</b><button class="x" data-edit="${t.id}" aria-label="Ubah">✎</button><button class="x" data-del="${t.id}" aria-label="Hapus">×</button></span></div>`}).join(''):'<div class="empty">Belum ada transaksi di bulan ini. Mulai dari tab Catat.</div>'}</div>`;
+   return `<div class="li">${lf(t,`${g.map(nm).join(' + ')}<small>${dt} · ${esc(acc(t.cr).name)}${t.note?' · '+esc(t.note):''}</small><small>${g.map(x=>nm(x)+' '+rp(x.amt)).join(' · ')}</small>`)}${rt(`<b class="num out">-${rp(tot)}</b>`,`<button class="x" data-del="${t.id}" data-sid="${t.sid}" aria-label="Hapus">×</button>`)}</div>`}
+  const d=acc(t.dr),c=acc(t.cr),k=t.type==='in'?'in':t.type==='out'?'out':'',ttl=t.type==='out'?d.name.replace('Expense - ',''):t.type==='in'?c.name.replace('Income - ',''):'Transfer';
+  return `<div class="li">${lf(t,`${esc(ttl)}<small>${dt} · ${t.type==='tf'?esc(c.name)+' → '+esc(d.name):esc((t.type==='out'?c:d).name)}${t.note?' · '+esc(t.note):''}</small>`)}${rt(`<b class="num ${k}">${t.type==='out'?'-':t.type==='in'?'+':''}${rp(t.amt)}</b>`,`<button class="x" data-edit="${t.id}" aria-label="Ubah">✎</button><button class="x" data-del="${t.id}" aria-label="Hapus">×</button>`)}</div>`};
+ const bar=selMode?`<div class="card" style="padding:12px 14px;margin-bottom:10px"><b id="sel-n">${L(sel.size+' dipilih',sel.size+' selected')}</b><div class="seg" style="grid-template-columns:1fr 1fr 1fr;margin-top:8px"><button id="sel-m">Bulan ini</button><button id="sel-a">Semua</button><button id="sel-c">Batal</button></div><button class="btn" id="sel-del" style="background:var(--out);color:#fff;margin-top:10px">Hapus terpilih</button></div>`:(l.length?`<button class="rb" id="sel-on" style="margin-bottom:10px">Pilih beberapa</button>`:'');
+ const undo=lastDel?`<div class="card" style="padding:10px 14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:10px"><span>${esc(L(lastDel.length+' transaksi dihapus',lastDel.length+' transactions deleted'))}</span><button class="rb" id="del-undo">Urungkan</button></div>`:'';
+ $('#v-list').innerHTML=`<h2>Riwayat</h2>${undo}${bar}<div class="card">${l.length?l.map(row).join(''):'<div class="empty">Belum ada transaksi di bulan ini. Mulai dari tab Catat.</div>'}</div>`;
+ const on=$('#sel-on');if(on)on.onclick=()=>{selMode=true;sel.clear();lastDel=null;list()};
+ document.querySelectorAll('[data-sel]').forEach(c=>c.onchange=()=>{c.checked?sel.add(c.dataset.sel):sel.delete(c.dataset.sel);$('#sel-n').textContent=L(sel.size+' dipilih',sel.size+' selected')});
+ if(selMode){$('#sel-m').onclick=()=>{sel=new Set(l.map(txKey));list()};$('#sel-a').onclick=()=>{sel=new Set(S.tx.map(txKey));list()};$('#sel-c').onclick=()=>{selMode=false;sel.clear();list()};
+  $('#sel-del').onclick=async()=>{if(!sel.size)return toast(L('Belum ada yang dipilih','Nothing selected'));const del=S.tx.filter(t=>sel.has(txKey(t)));
+   if(del.some(t=>isLocked(t.date))&&!(await guard('0000-00-00')))return;
+   if(!confirm(L(`Hapus ${del.length} transaksi? Kamu masih bisa mengurungkannya setelah ini.`,`Delete ${del.length} transactions? You can undo right after.`)))return;
+   lastDel=del;S.tx=S.tx.filter(t=>!sel.has(txKey(t)));selMode=false;sel.clear();save();list();toast(L(del.length+' transaksi dihapus',del.length+' transactions deleted'))}}
+ const un=$('#del-undo');if(un)un.onclick=async()=>{if(lastDel.some(t=>isLocked(t.date))&&!(await guard('0000-00-00')))return;S.tx.push(...lastDel);lastDel=null;save();list()};
  document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>editTx(b.dataset.edit));
  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(b.dataset.arm){const sid=b.dataset.sid,tx0=S.tx.find(t=>t.id==b.dataset.del);if(tx0&&!(await guard(tx0.date)))return;S.tx=sid?S.tx.filter(t=>String(t.sid)!==sid):S.tx.filter(t=>t.id!=b.dataset.del);save();list();toast('Transaksi dihapus')}else{b.dataset.arm=1;b.textContent='Hapus?';b.style.color='var(--out)'}})}
 function accs(){accs0();accMenu()}
@@ -450,7 +465,7 @@ document.querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{S.theme=b.datas
 function show(v){view=v;['home','add','list','acc'].forEach(k=>$('#v-'+k).hidden=k!==v);
  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===v));
  ({home,add,list,acc:accs})[v]();window.scrollTo(0,0)}
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(b.dataset.v==='acc')accSub=null;show(b.dataset.v)});
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(b.dataset.v==='acc')accSub=null;if(b.dataset.v!=='list'){lastDel=null;selMode=false;sel.clear()}show(b.dataset.v)});
 $('#th').onclick=()=>{const r=document.documentElement,dark=r.dataset.theme==='dark'||(!r.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches);S.theme=dark?'light':'dark';save();applyTheme();if(view==='acc')accs()};
 $('#mon').onchange=()=>{if(view==='home'||view==='list')show(view)};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
