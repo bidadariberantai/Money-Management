@@ -260,17 +260,24 @@ function trNode(n){if((S.lang||'en')==='id')return;if(n.nodeType===3){const t=tr
 function trWb(wb){if((S.lang||'en')==='id')return;wb.worksheets.forEach(ws=>{ws.name=tr(ws.name);ws.eachRow(r=>r.eachCell(c=>{if(typeof c.value==='string')c.value=tr(c.value)}))})}
 function loadS(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
 async function sbInit(){const c=window.MF_CONFIG||{};if(!c.SUPABASE_URL)return;try{await loadS('supabase.js');SB=window.supabase.createClient(c.SUPABASE_URL,c.SUPABASE_ANON_KEY);const{data}=await SB.auth.getSession();USER=data.session?data.session.user:null;if(USER)await cloudPull();if(view==='acc')accs()}catch(e){}}
-async function cloudPush(){if(!USER||!SB)return;const d={...S};delete d.img;const{error}=await SB.from('user_data').upsert({user_id:USER.id,data:d,updated_at:new Date().toISOString()});if(!error){S.syn=S.upd;saveLocal()}}
-function adopt(cl){const img=S.img;S=Object.assign({tx:[],open:{}},cl);S.img=img;S.syn=cl.upd||0;saveLocal();buildCOA();applyTheme();applyName();show(view)}
-async function cloudPull(){if(!USER||!SB)return;const{data,error}=await SB.from('user_data').select('data').eq('user_id',USER.id).maybeSingle();if(error)return;
- const cl=data&&data.data,has=S.tx.length||Object.keys(S.open||{}).length||(S.custom||[]).length;
- if(!cl||!Object.keys(cl).length){await cloudPush();return}
- if(has&&!S.syn){if(confirm(tr('Perangkat ini dan cloud sama-sama punya data. OK = pakai data cloud (menimpa perangkat ini). Batal = unggah data perangkat ini (menimpa cloud).')))adopt(cl);else await cloudPush();return}
+let syncInfo='';
+const stamp=()=>new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+async function cloudPush(){if(!USER||!SB)return false;if(!S.upd){S.upd=Date.now();saveLocal()}const d={...S};delete d.img;const{error}=await SB.from('user_data').upsert({user_id:USER.id,data:d,updated_at:new Date().toISOString()});
+ if(error){syncInfo=L('Gagal mengunggah: ','Upload failed: ')+error.message;toast(syncInfo);return false}S.syn=S.upd;saveLocal();syncInfo=L('Terakhir sinkron ','Last synced ')+stamp();return true}
+function adopt(cl){const img=S.img;S=Object.assign({tx:[],open:{}},cl);S.img=img;S.syn=cl.upd||0;syncInfo=L('Terakhir sinkron ','Last synced ')+stamp();saveLocal();buildCOA();applyTheme();applyName();if(view!=='add')show(view)}
+async function cloudPull(){if(!USER||!SB)return false;const{data,error}=await SB.from('user_data').select('data').eq('user_id',USER.id).maybeSingle();
+ if(error){syncInfo=L('Gagal mengambil data: ','Download failed: ')+error.message;toast(syncInfo);return false}
+ const cl=data&&data.data,cnt=o=>(o.tx||[]).length||Object.keys(o.open||{}).length||(o.custom||[]).length,has=cnt(S);
+ if(!cl||!Object.keys(cl).length)return cloudPush();
+ if(!has&&cnt(cl)){adopt(cl);return true}
+ if(has&&!S.syn){if(confirm(tr('Perangkat ini dan cloud sama-sama punya data. OK = pakai data cloud (menimpa perangkat ini). Batal = unggah data perangkat ini (menimpa cloud).'))){adopt(cl);return true}return cloudPush()}
  const cu=cl.upd||0,lu=S.upd||0;
- if(cu>lu){if(!has||lu<=(S.syn||0)||confirm(tr('Data di cloud lebih baru. Pakai data cloud? (Batal = pakai data di perangkat ini dan unggah)')))adopt(cl);else await cloudPush()}else if(lu>cu)await cloudPush()}
+ if(cu>lu){if(lu<=(S.syn||0)||confirm(tr('Data di cloud lebih baru. Pakai data cloud? (Batal = pakai data di perangkat ini dan unggah)'))){adopt(cl);return true}return cloudPush()}
+ if(lu>cu)return cloudPush();
+ syncInfo=L('Terakhir sinkron ','Last synced ')+stamp();return true}
 async function afterAuth(){const{data}=await SB.auth.getSession();USER=data.session.user;await cloudPull();accs();toast('Berhasil masuk')}
 function authHTML(){const c=window.MF_CONFIG||{};if(!c.SUPABASE_URL)return `<h2>Akun cloud</h2><p style="color:var(--mute)">Login dan sinkronisasi belum diaktifkan. Lihat SETUP-LOGIN.md.</p>`;
- if(USER)return `<h2>Akun cloud</h2><div class="card"><div class="li"><span>Masuk sebagai<small>${esc(USER.email)}</small></span></div></div><div class="seg" style="grid-template-columns:1fr 1fr;margin-top:10px"><button id="a-sync">Sinkron sekarang</button><button id="a-out">Keluar</button></div>`;
+ if(USER)return `<h2>Akun cloud</h2><div class="card"><div class="li"><span>Masuk sebagai<small>${esc(USER.email)}</small><small>${esc(syncInfo)}</small></span></div></div><div class="seg" style="grid-template-columns:1fr 1fr;margin-top:10px"><button id="a-sync">Sinkron sekarang</button><button id="a-out">Keluar</button></div>`;
  return `<h2>Akun cloud</h2><label for="a-mail">Email</label><input id="a-mail" type="email" autocomplete="email"><label for="a-pw">Kata sandi</label><input id="a-pw" type="password" autocomplete="current-password"><div class="seg" style="grid-template-columns:1fr 1fr;margin-top:12px"><button id="a-in">Masuk</button><button id="a-up">Daftar</button></div><p style="color:var(--mute);font-size:13px">Dengan login, datamu disimpan di cloud dan bisa dipakai di beberapa HP.</p>`}
 const L=(i,e)=>(S.lang||'en')==='id'?i:e;
 const TYP={'opening balance':'open','opening':'open','saldo awal':'open','expense':'out','pengeluaran':'out','beban':'out','income':'in','pemasukan':'in','pendapatan':'in','mutation':'tf','mutasi':'tf','transfer':'tf'};
@@ -413,7 +420,7 @@ if($('#a-in')){const cr=()=>[$('#a-mail').value.trim(),$('#a-pw').value];
  $('#a-in').onclick=async()=>{if(!SB)return toast('Cloud belum siap');const[e,p]=cr(),{error}=await SB.auth.signInWithPassword({email:e,password:p});if(error)return toast(error.message);await afterAuth()};
  $('#a-up').onclick=async()=>{if(!SB)return toast('Cloud belum siap');const[e,p]=cr(),{data,error}=await SB.auth.signUp({email:e,password:p});if(error)return toast(error.message);if(!data.session)toast('Cek email untuk konfirmasi, lalu Masuk');else await afterAuth()}}
 if($('#a-out'))$('#a-out').onclick=async()=>{await SB.auth.signOut();USER=null;accs();toast('Berhasil keluar')};
-if($('#a-sync'))$('#a-sync').onclick=async()=>{await cloudPull();toast('Tersinkron')};
+if($('#a-sync'))$('#a-sync').onclick=async()=>{if(await cloudPull()){await cloudPush();toast(L('Tersinkron: '+S.tx.length+' transaksi','Synced: '+S.tx.length+' transactions'))}accs()};
 document.querySelectorAll('[data-sh]').forEach(b=>b.onclick=()=>{delete S.hid[b.dataset.sh];buildCOA();save();accs()});
 $('#n-add').onclick=()=>{const name=$('#n-name').value.trim(),grp=$('#n-grp').value;if(!name)return toast('Isi nama akun dulu');if(COA.some(a=>a.name.toLowerCase()===name.toLowerCase()))return toast('Nama akun sudah ada');const p={Aset:'1',Liabilitas:'2',Pendapatan:'4',Beban:'5'}[grp],n=Math.max(...COA.filter(a=>a.code[0]===p).map(a=>+a.code.slice(2)))+10,a={code:p+'-'+n,name,grp,cls:$('#n-cls').value.trim()||grp,pay:$('#n-pay').checked&&(grp==='Aset'||grp==='Liabilitas')};COA.push(a);(S.custom=S.custom||[]).push(a);{const nm=name.toLowerCase(),k=Object.keys(ART).find(k=>nm.includes(k));if(k)(S.bank=S.bank||{})[a.code]=k}save();toast('Akun ditambahkan');accs()};
 document.querySelectorAll('[data-delacc]').forEach(b=>b.onclick=()=>{const c=b.dataset.delacc;if(S.tx.some(t=>t.dr===c||t.cr===c)||(+S.open[c]))return toast('Akun sudah dipakai, tidak bisa dihapus');S.custom=S.custom.filter(a=>a.code!==c);COA.splice(COA.findIndex(a=>a.code===c),1);save();toast('Akun dihapus');accs()});
@@ -426,7 +433,7 @@ $('#th').onclick=()=>{const r=document.documentElement,dark=r.dataset.theme==='d
 $('#mon').onchange=()=>{if(view==='home'||view==='list')show(view)};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 document.documentElement.lang=S.lang||'en';trNode(document.body);new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(trNode))).observe(document.body,{childList:true,subtree:true});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&USER)cloudPull()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&USER)cloudPull()});setInterval(()=>{if(USER&&!document.hidden)cloudPull()},45000);
 show('home');sbInit();
 </script>
 </body>
