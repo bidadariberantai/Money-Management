@@ -1,6 +1,6 @@
 {
- "name": "Money Fund",
- "short_name": "Money Fund",
+ "name": "Light Lock",
+ "short_name": "Light Lock",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
